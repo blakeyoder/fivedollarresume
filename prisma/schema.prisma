@@ -1,0 +1,131 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id                String    @id @default(uuid())
+  createdAt         DateTime  @default(now())
+  lastSeenAt        DateTime  @default(now())
+  currency          String    @default("USD")
+  country           String    @default("US")
+  discountEligible  Boolean   @default(false)
+  shareToken        String?   @unique
+  
+  uploads           Upload[]
+  resumes           Resume[]
+  payments          Payment[]
+  shareVerifications ShareVerification[]
+  
+  @@map("sessions")
+}
+
+model Upload {
+  id          String      @id @default(uuid())
+  sessionId   String
+  type        UploadType
+  sourceUrl   String?
+  storageKey  String
+  status      UploadStatus @default(RECEIVED)
+  error       String?
+  createdAt   DateTime    @default(now())
+  
+  session     Session     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  resume      Resume?
+  
+  @@map("uploads")
+}
+
+model Resume {
+  id            String    @id @default(uuid())
+  sessionId     String
+  uploadId      String    @unique
+  json          String    // JSON string of ResumeJSON
+  editPatch     String?   // JSON patch for edits
+  templateId    String    @default("default")
+  previewKey    String?   // S3 key for watermarked preview
+  finalPdfKey   String?   // S3 key for final PDF
+  finalTxtKey   String?   // S3 key for final TXT
+  ready         Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  session       Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  upload        Upload    @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  
+  @@map("resumes")
+}
+
+model Payment {
+  id                  String        @id @default(uuid())
+  sessionId           String
+  stripeCheckoutId    String        @unique
+  amount              Int           // Amount in cents
+  currency            String        @default("USD")
+  status              PaymentStatus @default(INIT)
+  priceType           PriceType
+  createdAt           DateTime      @default(now())
+  
+  session             Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  
+  @@map("payments")
+}
+
+model ShareVerification {
+  id          String              @id @default(uuid())
+  sessionId   String
+  method      ShareMethod
+  status      ShareStatus         @default(PENDING)
+  tweetId     String?
+  tweetUrl    String?
+  evidence    String?             // JSON string with verification details
+  createdAt   DateTime            @default(now())
+  
+  session     Session             @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  
+  @@map("share_verifications")
+}
+
+enum UploadType {
+  PDF
+  DOCX
+  LINKEDIN
+}
+
+enum UploadStatus {
+  RECEIVED
+  PARSED
+  FAILED
+}
+
+enum PaymentStatus {
+  INIT
+  PAID
+  CANCELED
+}
+
+enum PriceType {
+  FULL
+  SHARE_DISCOUNT
+}
+
+enum ShareMethod {
+  X_INTENT
+  URL_MANUAL
+}
+
+enum ShareStatus {
+  PENDING
+  VERIFIED
+  FAILED
+}
